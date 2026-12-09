@@ -27,7 +27,7 @@ The `publish.yml` workflow then builds every platform and creates the release.
 - `APPLE_TEAM_ID` — Apple Developer team ID
 - `MAPBOX_ACCESS_TOKEN` — embedded in the build so the map picker works
 
-Note: `macos-latest` builds Apple Silicon (arm64) and `macos-13` builds Intel
+Note: `macos-latest` builds Apple Silicon (arm64) and `macos-26-intel` builds Intel
 (x64). Windows is built unsigned for now (SmartScreen shows a "Run anyway"
 prompt).
 

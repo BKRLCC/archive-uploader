@@ -10,9 +10,11 @@ jobs:
   publish:
     permissions:
       contents: write
+    timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
-        os: [macos-latest, macos-13, windows-latest]
+        os: [macos-latest, macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
 
     steps:
