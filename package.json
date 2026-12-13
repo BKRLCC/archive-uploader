@@ -11,7 +11,8 @@
     "make": "electron-forge make",
     "publish": "electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
-    "help:build": "tsx help-site/build.ts"
+    "help:build": "tsx help-site/build.ts",
+    "tree-csv": "node scripts/folder-tree-to-csv.js"
   },
   "keywords": [],
   "author": {
