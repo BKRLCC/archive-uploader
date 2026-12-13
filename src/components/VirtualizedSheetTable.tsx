@@ -4,17 +4,17 @@ import ClickableImagePreview from './ClickableImagePreview'
 import ReferenceCell from './ReferenceCell'
 import { getDepictionThumbnailRelativePath } from '../config/depiction-config'
 import { getFieldDisplayLabel } from '../config/field-labels'
-import {
-  getControlledVocabularyForField,
-  isMultiSelectField,
-} from '../config/field-vocabularies'
-import {
-  getTableColumnLayout,
-  isHiddenTableColumn,
-} from '../config/table-column-layout'
+import { getControlledVocabularyForField } from '../config/field-vocabularies'
+import { getTableColumnLayout } from '../config/table-column-layout'
 import { resolveEditableEntityType } from '../types/types'
 import { getItemTypeForSheetName } from '../helpers/item-types'
 import { useReferenceLookups } from '../helpers/use-reference-lookups'
+import {
+  DEPICTION_HEADER,
+  getVisibleColumnIndices,
+  getVisibleRows,
+  parseReferenceIds,
+} from '../helpers/sheet-view'
 import {
   useColumnResize,
   type ResizableColumn,
@@ -34,6 +34,8 @@ interface VirtualizedSheetTableProps {
   onToggleRow: (rowIndex: number, checked: boolean) => void
   onToggleAllRows: (rowIndices: number[], checked: boolean) => void
   onEditRow: (rowIndex: number, row: string[]) => void
+  /** When set, only rows whose rowIndex is in the set are shown (e.g. search). */
+  filterRowIndices?: ReadonlySet<number> | null
 }
 
 export default function VirtualizedSheetTable({
@@ -44,6 +46,7 @@ export default function VirtualizedSheetTable({
   onToggleRow,
   onToggleAllRows,
   onEditRow,
+  filterRowIndices = null,
 }: VirtualizedSheetTableProps) {
   const { lookups: referenceLookups, folders: referenceFolders } =
     useReferenceLookups()
@@ -65,23 +68,19 @@ export default function VirtualizedSheetTable({
     getItemTypeForSheetName(sheetName),
   )
 
-  const depictionIndex = sheet.headers.indexOf('isRef_image')
+  // A changed filter makes the old scroll offset meaningless (and possibly past
+  // the end of the shorter list), so start from the top.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = 0
+    setScrollTop(0)
+  }, [filterRowIndices])
+
+  const depictionIndex = sheet.headers.indexOf(DEPICTION_HEADER)
   const hasDepiction = depictionIndex !== -1
-  const idIndex = sheet.headers.findIndex((header) => header === '@id')
-  const visibleRows = sheet.rows
-    .map((row, rowIndex) => ({ row, rowIndex }))
-    .filter(({ row }) => {
-      const hasAnyValue = row.some((cell) => String(cell ?? '').trim() !== '')
-      if (!hasAnyValue) return false
-
-      // For entity-style sheets, @id is required. Hide partial rows that have
-      // no identifier so stale/invalid rows from prior bugs do not appear.
-      if (idIndex >= 0) {
-        return String(row[idIndex] ?? '').trim() !== ''
-      }
-
-      return true
-    })
+  const visibleRows = getVisibleRows(sheet).filter(
+    ({ rowIndex }) => !filterRowIndices || filterRowIndices.has(rowIndex),
+  )
   const visibleRowIndices = visibleRows.map(({ rowIndex }) => rowIndex)
   const visibleRowIndexSet = new Set(visibleRowIndices)
   const selectedCount = Array.from(selectedRows).filter((rowIndex) =>
@@ -90,12 +89,9 @@ export default function VirtualizedSheetTable({
   const allRowsSelected =
     visibleRows.length > 0 && selectedCount === visibleRows.length
 
-  const visibleIndices = sheet.headers
-    .map((h, i) => ({ h, i }))
-    .filter(({ h }) => !isHiddenTableColumn(h) && h !== 'isRef_image')
-    .map(({ i }) => i)
+  const visibleIndices = getVisibleColumnIndices(sheet.headers)
   const depictionLayout = hasDepiction
-    ? getTableColumnLayout('isRef_image')
+    ? getTableColumnLayout(DEPICTION_HEADER)
     : null
 
   const visibleCount = Math.ceil(viewportHeight / VIRTUAL_ROW_HEIGHT_PX)
@@ -197,7 +193,7 @@ export default function VirtualizedSheetTable({
                   .filter(Boolean)
                   .join(' ')}
               >
-                {getFieldDisplayLabel('isRef_image', resolvedSheetType)}
+                {getFieldDisplayLabel(DEPICTION_HEADER, resolvedSheetType)}
                 {renderResizeHandle(columns[2])}
               </th>
             )}
@@ -220,6 +216,12 @@ export default function VirtualizedSheetTable({
           </tr>
         </thead>
         <tbody>
+          {filterRowIndices && visibleRows.length === 0 && (
+            <tr className="no-match-row">
+              <td colSpan={columnCount}>No rows match your search.</td>
+            </tr>
+          )}
+
           {topSpacerHeight > 0 && (
             <tr className="virtual-spacer-row" aria-hidden="true">
               <td colSpan={columnCount} style={{ height: topSpacerHeight }} />
@@ -308,9 +310,7 @@ export default function VirtualizedSheetTable({
                 const refMap = vocab ? referenceLookups[vocab] : undefined
                 const refFolder = vocab ? referenceFolders[vocab] : undefined
                 if (refMap && refFolder && rawValue.trim()) {
-                  const ids = isMultiSelectField(headerName)
-                    ? rawValue.split(/,\s*/).filter(Boolean)
-                    : [rawValue.trim()]
+                  const ids = parseReferenceIds(headerName, rawValue)
                   return (
                     <td key={i} className={className}>
                       <ReferenceCell

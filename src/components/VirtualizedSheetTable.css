@@ -202,3 +202,10 @@
   line-height: 1.25;
   max-height: 3.75em;
 }
+
+.no-match-row td {
+  text-align: center;
+  vertical-align: middle;
+  color: rgba(0, 0, 0, 0.55);
+  font-style: italic;
+}

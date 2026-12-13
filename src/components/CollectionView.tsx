@@ -9,6 +9,8 @@ import Drawer from './Drawer'
 import OverflowMenu from './OverflowMenu'
 import InfoButtonWithTooltip from './InfoButtonWithTooltip'
 import VirtualizedSheetTable from './VirtualizedSheetTable'
+import SheetSearchBox from './SheetSearchBox'
+import { useSheetSearch } from '../helpers/use-sheet-search'
 import { useAppDispatch } from '../ducks/hooks'
 import { removePeopleByIds, upsertPerson } from '../ducks/people'
 import {
@@ -321,6 +323,19 @@ export default function CollectionView({ xlsxPath }: Props) {
     clearSelection()
   }, [activeTab, clearSelection])
 
+  const activeSheet = sheets[activeTab]
+  const search = useSheetSearch(
+    activeSheet && typeof activeSheet !== 'string' ? activeSheet : null,
+    `${xlsxPath}:${activeTab}`,
+  )
+
+  // Hidden rows must not stay selected, or bulk edit/delete could act on rows
+  // the user can't see. An open bulk-edit drawer keeps its own copy of the
+  // rows, so it is left alone.
+  useEffect(() => {
+    setSelectedRows((prev) => (prev.size > 0 ? new Set() : prev))
+  }, [search.query])
+
   // ── Populate Files tab ──────────────────────────────────────────────────────
 
   async function handlePopulate() {
@@ -471,6 +486,7 @@ export default function CollectionView({ xlsxPath }: Props) {
         sheetName={sheetName}
         folder={folder}
         selectedRows={selectedRows}
+        filterRowIndices={search.matchingRowIndices}
         onToggleRow={toggleRowSelection}
         onToggleAllRows={toggleAllRows}
         onEditRow={(rowIndex, row) => {
@@ -700,6 +716,14 @@ export default function CollectionView({ xlsxPath }: Props) {
                     <span className="populate-feedback">{bulkFeedback}</span>
                   </div>
                 </div>
+                {sheet && typeof sheet !== 'string' && (
+                  <SheetSearchBox
+                    query={search.query}
+                    onQueryChange={search.setQuery}
+                    matchCount={search.matchCount}
+                    totalCount={search.totalCount}
+                  />
+                )}
                 {sheet && typeof sheet !== 'string' && selectedCount > 0 && (
                   <div className="bulk-actions-bar">
                     <span>
